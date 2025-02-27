@@ -84,6 +84,14 @@
 #                   with some Clang compilers, some older Gnu compilers on BG/Q
 #                   and older Intel compilers.
 #         
+# -DUSE_CALIPER     Define this to enable Caliper instrumentation. Caliper
+#                   is a performance profiling / analysis library for
+#                   tracing, sampling, HW counter measurements, and much more.
+#                       When enabled, Quicksilver will link in the Caliper
+#                   library and Adiak libraries and export its timed regions
+#                   to Caliper and store run metadata in Adiak. See
+#                   https://github.com/LLNL/Caliper for more information.
+#         
 # -DUSE_NVTX        Define this for some extra NVProf profiling information.
 #                   It will create regions that can be visualized in NVVP.
 #
@@ -139,7 +147,6 @@ LDFLAGS = -fgpu-rdc --hip-link --offload-arch=gfx90a
 #CPPFLAGS = $(OPENMP_FLAGS)
 #LDFLAGS = $(OPENMP_LDFLAGS) 
 
-
 ###############################################################################
 ### GCC -- with MPI and OpenMP 
 ###############################################################################
@@ -152,6 +159,26 @@ LDFLAGS = -fgpu-rdc --hip-link --offload-arch=gfx90a
 #CXXFLAGS = -std=c++11 $(OPTFLAGS) -Wpedantic
 #CPPFLAGS = $(MPI_FLAGS) $(OPENMP_FLAGS)
 #LDFLAGS = $(OPENMP_LDFLAGS) 
+
+
+###############################################################################
+### GCC -- with MPI and OpenMP and Caliper support
+###############################################################################
+# ADIAK_DIR = $(spack location --install-dir adiak)
+# CALIPER_DIR = $(spack location --install-dir caliper)
+
+# CALIPER_FLAGS = -I${CALIPER_DIR}/include -I${ADIAK_DIR}/include -DUSE_CALIPER
+# CALIPER_LDFLAGS = -Wl,-rpath ${CALIPER_DIR}/lib64 -Wl,-rpath ${ADIAK_DIR}/lib -L${CALIPER_DIR}/lib64 -L${ADIAK_DIR}/lib -lcaliper -ladiak
+
+# OPENMP_FLAGS = -DHAVE_OPENMP -fopenmp
+# OPENMP_LDFLAGS = -fopenmp
+# MPI_FLAGS = -DHAVE_MPI
+# OPTFLAGS = -g -O2
+
+# CXX=mpicxx
+# CXXFLAGS = -std=c++11 $(OPTFLAGS) -Wpedantic
+# CPPFLAGS = $(MPI_FLAGS) $(OPENMP_FLAGS) $(CALIPER_FLAGS)
+# LDFLAGS = $(OPENMP_LDFLAGS) $(CALIPER_LDFLAGS)
 
 
 ###############################################################################

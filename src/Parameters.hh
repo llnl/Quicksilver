@@ -164,6 +164,7 @@ struct SimulationParameters
    int fluxTallyReplications;    //!< Number of replications for the scalar flux tally
    int cellTallyReplications;    //!< Number of replications for the scalar cell tally
    int coralBenchmark;           //!< enable correctness check for Coral2 benchmark
+   std::string caliperConfig;    //!< Caliper configuration string
 };
 
 struct Parameters
@@ -176,6 +177,7 @@ struct Parameters
 
 Parameters getParameters(int argc, char** argv);
 void printParameters(const Parameters& params, std::ostream& out);
+void saveParametersInAdiak(const Parameters& parms);
 
 std::ostream& operator<<(std::ostream& out, const SimulationParameters& pp);
 std::ostream& operator<<(std::ostream& out, const GeometryParameters& pp);
