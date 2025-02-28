@@ -84,6 +84,13 @@
 #                   with some Clang compilers, some older Gnu compilers on BG/Q
 #                   and older Intel compilers.
 #         
+# -DUSE_CALIPER     Define this to enable Caliper instrumentation. Caliper
+#                   is a performance profiling / analysis library for
+#                   tracing, sampling, HW counter measurements, and much more.
+#                       When enabled, Quicksilver will link in the Caliper
+#                   library and export its timed regions to Caliper. See
+#                   https://github.com/LLNL/Caliper for more information.
+#         
 # -DUSE_NVTX        Define this for some extra NVProf profiling information.
 #                   It will create regions that can be visualized in NVVP.
 #
@@ -108,11 +115,11 @@ SHELL = /bin/bash
 #LDFLAGS = -L$(ROCM_ROOT)/lib -lamdhip64
 
 #AMD with HIP
-ROCM_ROOT = /opt/rocm-5.6.0
-CXX = /usr/tce/packages/cray-mpich/cray-mpich-8.1.26-rocmcc-5.6.0-cce-16.0.0a-magic/bin/mpicxx
-CXXFLAGS = -g 
-CPPFLAGS = -DHAVE_MPI -DHAVE_HIP -x hip --offload-arch=gfx90a -fgpu-rdc -Wno-unused-result
-LDFLAGS = -fgpu-rdc --hip-link --offload-arch=gfx90a
+#ROCM_ROOT = /opt/rocm-5.6.0
+#CXX = /usr/tce/packages/cray-mpich/cray-mpich-8.1.26-rocmcc-5.6.0-cce-16.0.0a-magic/bin/mpicxx
+#CXXFLAGS = -g 
+#CPPFLAGS = -DHAVE_MPI -DHAVE_HIP -x hip --offload-arch=gfx90a -fgpu-rdc -Wno-unused-result
+#LDFLAGS = -fgpu-rdc --hip-link --offload-arch=gfx90a
 
 
 
@@ -139,7 +146,6 @@ LDFLAGS = -fgpu-rdc --hip-link --offload-arch=gfx90a
 #CPPFLAGS = $(OPENMP_FLAGS)
 #LDFLAGS = $(OPENMP_LDFLAGS) 
 
-
 ###############################################################################
 ### GCC -- with MPI and OpenMP 
 ###############################################################################
@@ -153,6 +159,57 @@ LDFLAGS = -fgpu-rdc --hip-link --offload-arch=gfx90a
 #CPPFLAGS = $(MPI_FLAGS) $(OPENMP_FLAGS)
 #LDFLAGS = $(OPENMP_LDFLAGS) 
 
+
+###############################################################################
+### GCC -- with MPI and OpenMP and Caliper support
+###############################################################################
+CALIPER_DIR = $(spack location --install-dir caliper)
+ADIAK_DIR = $(spack location --install-dir adiak)
+#CALIPER_DIR = ${HOME}/local/caliper/toss3-release
+#CALIPER_DIR = /
+CALIPER_FLAGS = -I${CALIPER_DIR}/include -DUSE_CALIPER
+ADIAK_INCLUDE = -I${ADIAK_DIR}/include 
+#CALIPER_LDFLAGS = -Wl,-rpath ${CALIPER_DIR}/lib64 -L${CALIPER_DIR}/lib64 -lcaliper #-lcaliper-mpi
+ADIAK_LDFLAGS =  -L${ADIAK_DIR}/lib -ladiak
+CALIPER_LDFLAGS =  -L${CALIPER_DIR}/lib64 -lcaliper 
+OPENMP_FLAGS = -DHAVE_OPENMP -fopenmp
+OPENMP_LDFLAGS = -fopenmp
+MPI_FLAGS = -DHAVE_MPI
+OPTFLAGS = -g -O2
+
+CXX=mpicxx
+CXXFLAGS = -std=c++11 $(OPTFLAGS) #-Wpedantic
+CPPFLAGS = $(MPI_FLAGS) $(OPENMP_FLAGS) $(CALIPER_FLAGS) $(ADIAK_FLAGS)
+LDFLAGS = $(OPENMP_LDFLAGS) $(CALIPER_LDFLAGS) $(ADIAK_LDFLAGS)
+
+###############################################################################
+# Cuda on LLNL Lassen w/ Caliper
+###############################################################################
+## Choose one Cuda path
+# CUDA_PATH = /usr/local/cuda
+
+#CALIPER_DIR=${HOME}/local/caliper/lassen-cuda10
+#CUDA_PATH = /usr/tce/packages/cuda/cuda-10.1.168
+
+#HOST_COMPILER = mpicxx
+
+#CALIPER_FLAGS = -I${CALIPER_DIR}/include -DUSE_CALIPER
+#CALIPER_LDFLAGS = -L${CALIPER_DIR}/lib64 -lcaliper
+
+#OPTFLAGS = -O2 -g
+## Version below for debugging
+##OPTFLAGS = -DUSE_NVTX -g -G -lineinfo -O0
+
+#CUDA_FLAGS = -I${CUDA_PATH}/include/
+#CUDA_LDFLAGS = -L${CUDA_PATH}/lib64/ -lcuda -lcudart
+#
+#CXX=$(CUDA_PATH)/bin/nvcc
+#CXXFLAGS = -DHAVE_CUDA -std=c++11 $(OPTFLAGS) -Xptxas -v 
+#CXXFLAGS += -gencode=arch=compute_60,code=\"sm_60,compute_60\" 
+#CXXFLAGS += --compiler-bindir=$(HOST_COMPILER)
+#CPPFLAGS = -x cu -dc -DHAVE_MPI -DHAVE_ASYNC_MPI $(CALIPER_FLAGS)
+#LDFLAGS  = $(CUDA_LDFLAGS) $(CALIPER_LDFLAGS)
+##LDFLAGS += ${CUDA_PATH}/lib64/libnvToolsExt.so
 
 ###############################################################################
 # LLNL LC BG/Q Comilers                                                       #

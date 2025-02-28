@@ -22,10 +22,21 @@
 #include "CycleTracking.hh"
 #include "CoralBenchmark.hh"
 #include "EnergySpectrum.hh"
+#include <stdint.h>
 
 #include "git_hash.hh"
 #include "git_vers.hh"
 
+#ifdef USE_CALIPER
+#include <caliper/cali.h>
+#include <caliper/cali-manager.h>
+#include <adiak.hpp>
+#ifdef HAVE_MPI
+#include <caliper/cali-mpi.h>
+#endif
+#endif
+
+void setupCaliper();
 void gameOver();
 void cycleInit( bool loadBalance );
 void cycleTracking(MonteCarlo* monteCarlo);
@@ -43,17 +54,55 @@ int main(int argc, char** argv)
    Parameters params = getParameters(argc, argv);
    printParameters(params, cout);
 
-   // mcco stores just about everything. 
-   mcco = initMC(params); 
+#ifdef USE_CALIPER
+
+   cali::ConfigManager calimgr(params.simulationParams.caliperConfig.c_str());
+
+   if (calimgr.error())
+      std::cerr << "caliper config error: " << calimgr.error_msg() << std::endl;
+
+   calimgr.start();
+   setupCaliper();
+   adiak::init(nullptr);
+   //adiak::date();
+   adiak::collect_all();
+   // adiak::jobsize();
+   //adiak::executable();
+   //adiak::cmdline();
+   //adiak::hostname();
+   adiak::value("x-size of simulation", params.simulationParams.lx);
+   adiak::value("y-size of simulation", params.simulationParams.ly);
+   adiak::value("z-size of simulation", params.simulationParams.lz);
+   adiak::value("number of particles", params.simulationParams.nParticles);
+   adiak::value("number of mesh elements in x", params.simulationParams.nx);
+   adiak::value("number of mesh elements in y", params.simulationParams.ny);
+   adiak::value("number of mesh elements in z", params.simulationParams.nz);
+
+   adiak::value("number of MPI ranks in x", params.simulationParams.xDom);
+   adiak::value("number of MPI ranks in y", params.simulationParams.yDom);
+   //adiak::adiak_namevalue("number of MPI ranks in y", adiak_general, NULL, "%d", params.simulationParams.yDom);
+   adiak::value("number of MPI ranks in z", params.simulationParams.zDom);
+#endif
+
+   // mcco stores just about everything.
+   mcco = initMC(params);
 
    int loadBalance = params.simulationParams.loadBalance;
 
    MC_FASTTIMER_START(MC_Fast_Timer::main);     // this can be done once mcco exist.
 
    const int nSteps = params.simulationParams.nSteps;
+   adiak::value("number of steps", params.simulationParams.nSteps);
+#ifdef USE_CALIPER
+   CALI_CXX_MARK_LOOP_BEGIN(mainloop, "qs.mainloop");
+#endif
 
    for (int ii=0; ii<nSteps; ++ii)
    {
+#ifdef USE_CALIPER
+      CALI_CXX_MARK_LOOP_ITERATION(mainloop, ii);
+#endif
+
       cycleInit( bool(loadBalance) );
       cycleTracking(mcco);
       cycleFinalize();
@@ -65,6 +114,9 @@ int main(int argc, char** argv)
             mcco->processor_info->comm_mc_world );
    }
 
+#ifdef USE_CALIPER
+   CALI_CXX_MARK_LOOP_END(mainloop);
+#endif
 
    MC_FASTTIMER_STOP(MC_Fast_Timer::main);
 
@@ -79,9 +131,30 @@ int main(int argc, char** argv)
    delete mcco;
 #endif
 
+#ifdef USE_CALIPER
+   adiak::fini();
+   calimgr.flush();
+
+#endif
+
    mpiFinalize();
-   
+
    return 0;
+}
+
+void setupCaliper()
+{
+#ifdef USE_CALIPER
+#ifdef HAVE_MPI
+   cali_mpi_init();
+#endif
+
+   cali_config_preset("CALI_LOG_VERBOSITY", "0");
+   cali_config_preset("CALI_CALIPER_ATTRIBUTE_DEFAULT_SCOPE", "process");
+
+   cali_set_global_string_byname("qs.git_vers", GIT_VERS);
+   cali_set_global_string_byname("qs.git_hash", GIT_HASH);
+#endif
 }
 
 void gameOver()
@@ -112,7 +185,7 @@ void cycleInit( bool loadBalance )
     mcco->particle_buffer->Initialize();
 
     MC_SourceNow(mcco);
-   
+
     PopulationControl(mcco, loadBalance); // controls particle population
 
     RouletteLowWeightParticles(mcco); // Delete particles with low statistical weight
@@ -125,7 +198,7 @@ void cycleInit( bool loadBalance )
 
 GLOBAL void CycleTrackingKernel( MonteCarlo* monteCarlo, int num_particles, ParticleVault* processingVault, ParticleVault* processedVault )
 {
-   int global_index = getGlobalThreadID(); 
+   int global_index = getGlobalThreadID();
 
     if( global_index < num_particles )
     {
@@ -167,9 +240,9 @@ void cycleTracking(MonteCarlo *monteCarlo)
 
                 ParticleVault *processingVault = my_particle_vault.getTaskProcessingVault(processing_vault);
                 ParticleVault *processedVault =  my_particle_vault.getTaskProcessedVault(processed_vault);
-            
+
                 int numParticles = processingVault->size();
-            
+
                 if ( numParticles != 0 )
                 {
                     NVTX_Range trackingKernel("cycleTracking_TrackingKernel"); // range ends at end of scope
@@ -187,28 +260,28 @@ void cycleTracking(MonteCarlo *monteCarlo)
                           dim3 grid(1,1,1);
                           dim3 block(1,1,1);
                           int runKernel = ThreadBlockLayout( grid, block, numParticles);
-                          
+
                           //Call Cycle Tracking Kernel
                           if( runKernel )
                              CycleTrackingKernel<<<grid, block >>>( monteCarlo, numParticles, processingVault, processedVault );
-                          
+
                           //Synchronize the stream so that memory is copied back before we begin MPI section
                           gpuPeekAtLastError();
                           gpuDeviceSynchronize();
                           #endif
                        }
                        break;
-                       
+
                       case gpuWithOpenMP:
                        {
                           int nthreads=128;
-                          if (numParticles <  64*56 ) 
+                          if (numParticles <  64*56 )
                              nthreads = 64;
                           int nteams = (numParticles + nthreads - 1 ) / nthreads;
                           nteams = nteams > 1 ? nteams : 1;
                           #ifdef HAVE_OPENMP_TARGET
-                          #pragma omp target enter data map(to:monteCarlo[0:1]) 
-                          #pragma omp target enter data map(to:processingVault[0:1]) 
+                          #pragma omp target enter data map(to:monteCarlo[0:1])
+                          #pragma omp target enter data map(to:processingVault[0:1])
                           #pragma omp target enter data map(to:processedVault[0:1])
                           #pragma omp target teams distribute parallel for num_teams(nteams) thread_limit(128)
                           #endif
@@ -245,7 +318,7 @@ void cycleTracking(MonteCarlo *monteCarlo)
                 // Next, communicate particles that have crossed onto
                 // other MPI ranks.
                 NVTX_Range cleanAndComm("cycleTracking_clean_and_comm");
-                
+
                 SendQueue &sendQueue = *(my_particle_vault.getSendQueue());
                 monteCarlo->particle_buffer->Allocate_Send_Buffer( sendQueue );
 
@@ -314,7 +387,7 @@ void cycleFinalize()
     mcco->_tallies->_balanceTask[0]._end = mcco->_particleVaultContainer->sizeProcessed();
 
     // Update the cumulative tally data.
-    mcco->_tallies->CycleFinalize(mcco); 
+    mcco->_tallies->CycleFinalize(mcco);
 
     mcco->time_info->cycle++;
 
@@ -322,4 +395,3 @@ void cycleFinalize()
 
     MC_FASTTIMER_STOP(MC_Fast_Timer::cycleFinalize);
 }
-
